@@ -37,6 +37,9 @@ exports.handler = async function (event) {
       };
     }
 
+    const crumb = event.queryStringParameters?.crumb?.trim();
+    const crumbParam = crumb ? `&crumb=${encodeURIComponent(crumb)}` : '';
+
     const modules = [
       'assetProfile',
       'defaultKeyStatistics',
@@ -67,7 +70,7 @@ exports.handler = async function (event) {
       formatValue(getValue(defaultKeyStatistics, ['sharpeRatio'])) || formatValue(getValue(fundPerformance, ['sharpeRatio']));
 
     const chartPayload = await fetchJson(
-      `${CHART_URL}${encodeURIComponent(symbol)}?range=1y&interval=1d`
+      `${CHART_URL}${encodeURIComponent(symbol)}?range=1y&interval=1d${crumbParam}`
     );
 
     const chart = chartPayload.chart?.result?.[0] ?? {};

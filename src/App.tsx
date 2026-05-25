@@ -74,7 +74,50 @@ export default function App() {
   const [selectedDate, setSelectedDate] = useState('');
   const [currentQuote, setCurrentQuote] = useState<QuoteData | null>(null);
   const [loading, setLoading] = useState(false);
+  const [crumb, setCrumb] = useState<string | null>(null);
+  const [crumbLoading, setCrumbLoading] = useState(false);
+  const [crumbFetchedAt, setCrumbFetchedAt] = useState<number | null>(null);
   const [error, setError] = useState('');
+
+  const fetchCrumb = async (): Promise<string> => {
+    setCrumbLoading(true);
+    setError('');
+
+    try {
+      const response = await fetch('/api/getCrumb');
+      const payload = await response.json();
+      if (!response.ok || !payload.crumb) {
+        throw new Error(payload.error || 'Unable to load Yahoo Finance crumb.');
+      }
+
+      setCrumb(payload.crumb);
+      setCrumbFetchedAt(Date.now());
+      return payload.crumb;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unexpected error while loading Yahoo Finance crumb.';
+      setError(message);
+      throw new Error(message);
+    } finally {
+      setCrumbLoading(false);
+    }
+  };
+
+  const loadCrumb = async (): Promise<string> => {
+    if (crumb) return crumb;
+    return fetchCrumb();
+  };
+
+  useEffect(() => {
+    loadCrumb().catch(() => {});
+  }, []);
+
+  const handleRefreshCrumb = async () => {
+    try {
+      await fetchCrumb();
+    } catch {
+      // Error state is already managed in fetchCrumb.
+    }
+  };
 
   useEffect(() => {
     const storage = loadStorage();
@@ -111,7 +154,10 @@ export default function App() {
     setLoading(true);
     setError('');
     try {
-      const response = await fetch(`/api/getQuote?symbol=${encodeURIComponent(symbol)}`);
+      const currentCrumb = await loadCrumb();
+      const response = await fetch(
+        `/.netlify/functions/getQuote?symbol=${encodeURIComponent(symbol)}&crumb=${encodeURIComponent(currentCrumb)}`
+      );
       const payload = await response.json();
       if (!response.ok) {
         throw new Error(payload.error || 'Unable to fetch quote data');
@@ -173,6 +219,17 @@ export default function App() {
             <button onClick={handleAddSymbol}>Add symbol</button>
           </div>
 
+          <div className="crumb-row">
+            <div>
+              <strong>Yahoo crumb</strong>
+              <p className="crumb-value">{crumb ?? 'Not loaded yet'}</p>
+              {crumbFetchedAt ? <small>Updated {prettyTimestamp(crumbFetchedAt)}</small> : null}
+            </div>
+            <button onClick={handleRefreshCrumb} disabled={crumbLoading}>
+              {crumbLoading ? 'Refreshing crumb…' : 'Refresh crumb'}
+            </button>
+          </div>
+
           <div className="symbol-grid">
             {symbols.length ? (
               symbols.map((symbol) => (
@@ -187,7 +244,13 @@ export default function App() {
           </div>
 
           <div className="status-row">
-            <span>{loading ? 'Loading quote...' : 'Ready to fetch data.'}</span>
+            <span>
+              {loading
+                ? 'Loading quote...'
+                : crumbLoading
+                ? 'Loading Yahoo Finance crumb...'
+                : 'Ready to fetch data.'}
+            </span>
             {error ? <span className="error">{error}</span> : null}
           </div>
         </section>
