@@ -1,6 +1,7 @@
 const BASE_URL = 'https://query2.finance.yahoo.com/v10/finance/quoteSummary/';
 const CHART_URL = 'https://query1.finance.yahoo.com/v8/finance/chart/';
 const DEFAULT_HEADERS = { Accept: 'application/json' };
+const USER_AGENT = 'Mozilla/5.0 (compatible; InvestmentAnalyzer/1.0; +https://example.com)';
 
 const getValue = (obj, path) => path.reduce((current, key) => (current && key in current ? current[key] : null), obj);
 const formatValue = (value) => {
@@ -11,12 +12,24 @@ const formatValue = (value) => {
   return String(value);
 };
 
-const fetchJson = async (url) => {
-  const response = await fetch(url, { headers: DEFAULT_HEADERS });
+const fetchJson = async (url, extraHeaders = {}) => {
+  const headers = { ...DEFAULT_HEADERS, ...extraHeaders };
+  if (!headers['User-Agent']) headers['User-Agent'] = USER_AGENT;
+  const response = await fetch(url, { headers });
   if (!response.ok) {
     throw new Error(`Yahoo Finance request failed with ${response.status}`);
   }
   return response.json();
+};
+
+const extractCookies = (setCookieHeader) => {
+  if (!setCookieHeader) return null;
+  // setCookieHeader may contain multiple cookies separated by comma; keep only key=val parts
+  const parts = setCookieHeader
+    .split(/,(?=[^;]+=)/) // split on commas that precede a cookie (=), avoids splitting date commas
+    .map((s) => s.split(';')[0].trim())
+    .filter(Boolean);
+  return parts.length ? parts.join('; ') : null;
 };
 
 const percent = (from, to) => {
@@ -66,8 +79,21 @@ exports.handler = async function (event) {
     const sharpeRatio =
       formatValue(getValue(defaultKeyStatistics, ['sharpeRatio'])) || formatValue(getValue(fundPerformance, ['sharpeRatio']));
 
+    // Attempt to fetch Yahoo homepage for the symbol to obtain required cookies
+    let cookieHeader = null;
+    try {
+      const pageResp = await fetch(`https://finance.yahoo.com/quote/${encodeURIComponent(symbol)}?p=${encodeURIComponent(symbol)}`, {
+        headers: { Accept: 'text/html', 'User-Agent': USER_AGENT }
+      });
+      const setCookie = (pageResp.headers && (pageResp.headers.get && pageResp.headers.get('set-cookie'))) || null;
+      cookieHeader = extractCookies(setCookie);
+    } catch (e) {
+      // ignore and proceed without cookies
+    }
+
     const chartPayload = await fetchJson(
-      `${CHART_URL}${encodeURIComponent(symbol)}?range=1y&interval=1d${crumbParam}`
+      `${CHART_URL}${encodeURIComponent(symbol)}?range=1y&interval=1d${crumbParam}`,
+      cookieHeader ? { Cookie: cookieHeader } : undefined
     );
 
     const chart = chartPayload.chart?.result?.[0] ?? {};
