@@ -84,7 +84,7 @@ export default function App() {
     setError('');
 
     try {
-      const response = await fetch('/api/getCrumb');
+      const response = await fetch('/.netlify/functions/getCrumb');
       const payload = await response.json();
       if (!response.ok || !payload.crumb) {
         throw new Error(payload.error || 'Unable to load Yahoo Finance crumb.');

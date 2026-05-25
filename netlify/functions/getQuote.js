@@ -1,9 +1,6 @@
 const BASE_URL = 'https://query2.finance.yahoo.com/v10/finance/quoteSummary/';
 const CHART_URL = 'https://query1.finance.yahoo.com/v8/finance/chart/';
-const DEFAULT_HEADERS = {
-  Accept: 'application/json',
-  'User-Agent': 'Mozilla/5.0 (compatible; InvestmentAnalyzer/1.0; +https://example.com)'
-};
+const DEFAULT_HEADERS = { Accept: 'application/json' };
 
 const getValue = (obj, path) => path.reduce((current, key) => (current && key in current ? current[key] : null), obj);
 const formatValue = (value) => {
